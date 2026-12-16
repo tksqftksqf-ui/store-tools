@@ -120,13 +120,18 @@ function renderTodo(){
 function openBackup(){
  const t=JSON.stringify({app:'eisenhower',v:1,tasks});
  const warn=tasks.length?'':'<div class="hint" style="color:var(--q1);font-weight:600">這裡目前沒有任何資料。請確認你是在「原本有資料」的那個地方（例如 Safari 分頁）按的。</div>';
- $('#sheet').innerHTML='<div class="what">備份全部資料（'+tasks.length+' 筆）</div>'+warn+'<div class="hint">按「複製」；若沒反應，請長按下方文字框 → 全選 → 拷貝。</div><textarea id="bkt" readonly style="width:100%;height:140px;font-size:12px;padding:10px;border:1px solid var(--line);border-radius:10px">'+esc(t)+'</textarea><div class="form"><button class="go" style="--c:#2e9e5b" onclick="doCopy()">複製</button></div><button class="later" onclick="closeSheet()">關閉</button>';
+ $('#sheet').innerHTML='<div class="what">備份全部資料（'+tasks.length+' 筆）</div>'+warn+'<div class="hint">按「複製」；若沒反應，請長按下方文字框 → 全選 → 拷貝。</div><textarea id="bkt" inputmode="none" style="width:100%;height:140px;font-size:12px;padding:10px;border:1px solid var(--line);border-radius:10px">'+esc(t)+'</textarea><div class="form"><button class="go" style="--c:#2e9e5b" onclick="doCopy()">複製</button></div><button class="later" onclick="closeSheet()">關閉</button>';
  $('#mask').classList.add('on');
  const ta=$('#bkt');ta.focus();ta.setSelectionRange(0,ta.value.length);}
-async function doCopy(){const ta=$('#bkt');let ok=false;
- try{await navigator.clipboard.writeText(ta.value);ok=true;}
- catch(e){ta.removeAttribute('readonly');ta.focus();ta.setSelectionRange(0,ta.value.length);try{ok=document.execCommand('copy');}catch(e2){}ta.setAttribute('readonly','');}
- alert(ok?'已複製（'+tasks.length+' 筆）。到新的地方按「貼上還原」貼入。':'自動複製沒成功，請長按文字框 → 全選 → 拷貝。');}
+function doCopy(){const ta=$('#bkt');
+ const okMsg='已複製（'+tasks.length+' 筆）。到新的地方按「貼上還原」貼入。';
+ const failMsg='自動複製沒成功，請長按文字框 → 全選 → 拷貝。';
+ let ok=false;
+ ta.focus();ta.setSelectionRange(0,ta.value.length);
+ try{ok=document.execCommand('copy');}catch(e){}
+ if(ok){alert(okMsg);return;}
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(()=>alert(okMsg),()=>alert(failMsg));}
+ else alert(failMsg);}
 function openRestore(){
  $('#sheet').innerHTML='<div class="what">貼上還原</div><div class="hint">貼上先前「複製全部資料」的內容。已存在的事項不會被覆蓋，只會補上缺少的。</div><textarea id="rs" style="width:100%;height:140px;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px"></textarea><div class="form"><button class="go" style="--c:#2e9e5b" onclick="doRestore()">還原</button></div><button class="later" onclick="closeSheet()">取消</button>';
  $('#mask').classList.add('on');}
