@@ -68,7 +68,7 @@ padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overf
   <div class="tabs"><button id="tab-todo" onclick="setView('todo')">📝 待辦</button><button id="tab-sum" onclick="setView('sum')">📊 完成匯總</button></div>
   <div id="list"></div>
   <div id="sumv" style="display:none"></div>
-  <div class="bk"><div class="bk-t">💾 備份與還原</div><div class="exp"><button onclick="openBackup()">複製全部資料</button><button onclick="openRestore()">貼上還原</button></div><div class="bk-h">換手機或加入主畫面前，先複製；到新的地方貼上即可。</div></div>
+  <div class="bk"><div class="bk-t">💾 備份與同步</div><div class="exp"><button onclick="exportFile()">匯出備份檔</button><button onclick="$('#imp').click()">匯入備份檔</button></div><div class="exp"><button onclick="openBackup()">複製全部資料</button><button onclick="openRestore()">貼上還原</button></div><input type="file" id="imp" accept=".json,application/json" style="display:none" onchange="importFile(this)"><div class="bk-h">手機和電腦同步：在一邊「匯出備份檔」存到 iCloud 雲碟，另一邊「匯入備份檔」。兩邊都改過的事項會保留較新的那份，刪除也會一起同步。</div></div>
 </div>
 <div class="add"><form id="f"><input id="in" placeholder="想到什麼先丟進來…" autocomplete="off"><button class="btn">加入</button></form></div>
 <div class="mask" id="mask"><div class="sheet" id="sheet"></div></div>
@@ -81,8 +81,15 @@ const Q={
  4:{n:'不重要不緊急',a:'砍掉或延後',c:'var(--q4)'}};
 const RP={week:'每週',month:'每月',year:'每年'};
 let tasks=JSON.parse(localStorage.getItem('eisenhower_tasks_v1')||'[]');
-const save=()=>localStorage.setItem('eisenhower_tasks_v1',JSON.stringify(tasks));
-tasks.forEach(t=>{if(!t.createdAt){const n=parseInt(t.id,36);if(n>1.5e12&&n<4e12)t.createdAt=n;}});save();
+let gone=JSON.parse(localStorage.getItem('eisenhower_gone_v1')||'{}');
+const sig=t=>{const o=Object.assign({},t);delete o.updatedAt;return JSON.stringify(o);};
+tasks.forEach(t=>{if(!t.createdAt){const n=parseInt(t.id,36);if(n>1.5e12&&n<4e12)t.createdAt=n;}});
+const snap={};tasks.forEach(t=>{snap[t.id]=sig(t);});
+const save=()=>{const now=Date.now(),ids={};
+ tasks.forEach(t=>{ids[t.id]=1;const g=sig(t);if(snap[t.id]!==g){t.updatedAt=now;snap[t.id]=g;}});
+ Object.keys(snap).forEach(id=>{if(!ids[id]){gone[id]=now;delete snap[id];}});
+ localStorage.setItem('eisenhower_tasks_v1',JSON.stringify(tasks));localStorage.setItem('eisenhower_gone_v1',JSON.stringify(gone));};
+save();
 const cDay=t=>t.createdAt?dstr(new Date(t.createdAt)):'';
 const $=s=>document.querySelector(s);
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -119,7 +126,7 @@ function renderTodo(){
  if(dn.length)h+=`<div class="sec" style="--c:#2e9e5b"><h2>✅ 已完成 <small>${dn.length} 件・<a href="#" onclick="clearDone();return false" style="color:inherit">收起</a>（匯總仍保留）</small></h2>${dn.map(row).join('')}</div>`;
  $('#list').innerHTML=h;}
 function openBackup(){
- const t=JSON.stringify({app:'eisenhower',v:1,tasks});
+ const t=JSON.stringify({app:'eisenhower',v:2,tasks,gone});
  const warn=tasks.length?'':'<div class="hint" style="color:var(--q1);font-weight:600">這裡目前沒有任何資料。請確認你是在「原本有資料」的那個地方（例如 Safari 分頁）按的。</div>';
  $('#sheet').innerHTML='<div class="what">備份全部資料（'+tasks.length+' 筆）</div>'+warn+'<div class="hint">按「複製」；若沒反應，請長按下方文字框 → 全選 → 拷貝。</div><textarea id="bkt" inputmode="none" style="width:100%;height:140px;font-size:12px;padding:10px;border:1px solid var(--line);border-radius:10px">'+esc(t)+'</textarea><div class="form"><button class="go" style="--c:#2e9e5b" onclick="doCopy()">複製</button></div><button class="later" onclick="closeSheet()">關閉</button>';
  $('#mask').classList.add('on');
@@ -134,17 +141,39 @@ function doCopy(){const ta=$('#bkt');
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(()=>alert(okMsg),()=>alert(failMsg));}
  else alert(failMsg);}
 function openRestore(){
- $('#sheet').innerHTML='<div class="what">貼上還原</div><div class="hint">貼上先前「複製全部資料」的內容。已存在的事項不會被覆蓋，只會補上缺少的。</div><textarea id="rs" style="width:100%;height:140px;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px"></textarea><div class="form"><button class="go" style="--c:#2e9e5b" onclick="doRestore()">還原</button></div><button class="later" onclick="closeSheet()">取消</button>';
+ $('#sheet').innerHTML='<div class="what">貼上還原</div><div class="hint">貼上先前「複製全部資料」的內容。會與目前資料合併，兩邊都有的事項保留較新的修改。</div><textarea id="rs" style="width:100%;height:140px;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px"></textarea><div class="form"><button class="go" style="--c:#2e9e5b" onclick="doRestore()">還原</button></div><button class="later" onclick="closeSheet()">取消</button>';
  $('#mask').classList.add('on');}
+function mergeData(d){
+ const a=Array.isArray(d)?d:(d&&d.app==='eisenhower'&&Array.isArray(d.tasks)?d.tasks:null);
+ if(!a)return null;
+ const g=(d&&!Array.isArray(d)&&d.gone)||{};Object.keys(g).forEach(id=>{if(!(gone[id]>=g[id]))gone[id]=g[id];});
+ const T=t=>t.updatedAt||t.createdAt||0;let add=0,upd=0,rm=0;
+ a.forEach(t=>{if(!(t&&t.id&&typeof t.text==='string'))return;
+  t.q=[0,1,2,3,4].includes(t.q)?t.q:0;t.repeat=RP[t.repeat]?t.repeat:'';
+  if(gone[t.id]&&gone[t.id]>=T(t))return;
+  const i=tasks.findIndex(x=>x.id===t.id);
+  if(i<0){tasks.push(t);snap[t.id]=sig(t);add++;}
+  else if(T(t)>T(tasks[i])){tasks[i]=t;snap[t.id]=sig(t);upd++;}});
+ tasks=tasks.filter(x=>{if(gone[x.id]&&gone[x.id]>=T(x)){rm++;return false;}return true;});
+ save();render();return{add:add,upd:upd,rm:rm};}
+const mergeMsg=r=>'已合併：新增 '+r.add+' 筆、更新 '+r.upd+' 筆、移除 '+r.rm+' 筆';
 function doRestore(){let d;
  const raw=$('#rs').value.trim();if(!raw){alert('還沒貼上內容');return;}
  try{d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));}catch(e){alert('內容格式不對，請重新複製一次');return;}
- const a=Array.isArray(d)?d:(d&&d.app==='eisenhower'&&Array.isArray(d.tasks)?d.tasks:null);
- if(!a){alert('這不是四象限待辦的備份內容');return;}
- const have=new Set(tasks.map(t=>t.id));let n=0;
- a.forEach(t=>{if(t&&t.id&&typeof t.text==='string'&&!have.has(t.id)){t.q=[0,1,2,3,4].includes(t.q)?t.q:0;t.repeat=RP[t.repeat]?t.repeat:'';tasks.push(t);have.add(t.id);n++;}});
- save();render();closeSheet();
- alert('已還原 '+n+' 筆'+(a.length-n?'，另有 '+(a.length-n)+' 筆已存在而略過':''));}
+ const r=mergeData(d);if(!r){alert('這不是四象限待辦的備份內容');return;}
+ closeSheet();alert(mergeMsg(r));}
+async function exportFile(){
+ const body=JSON.stringify({app:'eisenhower',v:2,tasks,gone});
+ const name='四象限待辦備份_'+dstr(new Date())+'.json';
+ const f=new File([body],name,{type:'application/json'});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){
+  try{await navigator.share({files:[f]});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();a.remove();}
+function importFile(inp){const f=inp.files[0];if(!f)return;
+ const rd=new FileReader();
+ rd.onload=()=>{let d;try{d=JSON.parse(rd.result);}catch(e){inp.value='';alert('檔案內容格式不對');return;}
+  const r=mergeData(d);inp.value='';alert(r?mergeMsg(r):'這不是四象限待辦的備份檔');};
+ rd.readAsText(f);}
 let view='todo',range='week';
 function setView(v){view=v;render();}
 function setRange(r){range=r;render();}
