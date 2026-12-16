@@ -39,6 +39,7 @@ border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 8%,#fff)}
 .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;
 padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto;max-width:560px;margin:auto}
 .sheet .what{font-size:18px;font-weight:700;margin-bottom:4px;word-break:break-word}
+.what-in{width:100%;font-size:18px;font-weight:700;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px}
 .sheet .hint{color:var(--mute);font-size:13px;margin-bottom:12px}
 .opts{display:grid;gap:8px}
 .opt{text-align:left;padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:#fff}
@@ -50,6 +51,12 @@ padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overf
 .seg{display:flex;gap:6px}.seg button{flex:1;padding:10px;border-radius:10px;background:#f1ece3}
 .seg button.on{background:var(--ink);color:#fff}
 .go{width:100%;padding:13px;border-radius:12px;background:var(--c);color:#fff;font-weight:700;margin-top:4px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1;padding:9px;border-radius:10px;background:#f1ece3;font-weight:600}.tabs button.on{background:var(--ink);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px}.chip{font-size:12px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--c);font-weight:600}
+.day{padding:8px 14px;font-size:12px;color:var(--mute);background:#faf7f2;border-top:1px solid var(--line)}
+.tag{font-size:11px;color:var(--c);font-weight:600;margin-right:6px}
+.exp{display:flex;gap:8px;margin:4px 0 12px}.exp button{flex:1;padding:12px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600}
+.bk{margin-top:18px;padding-top:12px;border-top:1px dashed var(--line)}.bk-t{font-size:13px;font-weight:600;margin-bottom:6px}.bk-h{font-size:12px;color:var(--mute)}.bk .exp button{background:#f1ece3;color:var(--ink)}
 .later{width:100%;padding:10px;background:none;color:var(--mute);margin-top:6px}
 </style>
 </head>
@@ -57,7 +64,10 @@ padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overf
 <div class="wrap">
   <a href="../" style="font-size:13px;color:var(--mute);text-decoration:none">← 服務工具箱</a><h1 style="margin-top:6px">四象限待辦</h1>
   <div class="sub" id="today"></div>
+  <div class="tabs"><button id="tab-todo" onclick="setView('todo')">📝 待辦</button><button id="tab-sum" onclick="setView('sum')">📊 完成匯總</button></div>
   <div id="list"></div>
+  <div id="sumv" style="display:none"></div>
+  <div class="bk"><div class="bk-t">💾 備份與還原</div><div class="exp"><button onclick="copyAll()">複製全部資料</button><button onclick="openRestore()">貼上還原</button></div><div class="bk-h">換手機或加入主畫面前，先複製；到新的地方貼上即可。</div></div>
 </div>
 <div class="add"><form id="f"><input id="in" placeholder="想到什麼先丟進來…" autocomplete="off"><button class="btn">加入</button></form></div>
 <div class="mask" id="mask"><div class="sheet" id="sheet"></div></div>
@@ -70,6 +80,8 @@ const Q={
  4:{n:'不重要不緊急',a:'砍掉或延後',c:'var(--q4)'}};
 let tasks=JSON.parse(localStorage.getItem('eisenhower_tasks_v1')||'[]');
 const save=()=>localStorage.setItem('eisenhower_tasks_v1',JSON.stringify(tasks));
+tasks.forEach(t=>{if(!t.createdAt){const n=parseInt(t.id,36);if(n>1.5e12&&n<4e12)t.createdAt=n;}});save();
+const cDay=t=>t.createdAt?dstr(new Date(t.createdAt)):'';
 const $=s=>document.querySelector(s);
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -85,52 +97,107 @@ function metaOf(t){
  if(t.q===4)return '💤 延後到 '+fmt(t.date);
  return '';}
 function row(t){
- const q=Q[t.q],c=q?q.c:'#bbb',m=metaOf(t);
+ const q=Q[t.q],c=q?q.c:'#bbb',m=[metaOf(t),t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('・');
  return `<div class="t ${t.done?'done':''}" style="--c:${c}">
  <button class="ck" onclick="tog('${t.id}')">${t.done?'✓':''}</button>
- <div class="tb"><div class="tx">${esc(t.text)}</div>${m?`<div class="meta ${late(t)?'late':''}">${m}${late(t)?'・已逾期':''}</div>`:''}</div>
- <button class="ic" onclick="openSheet('${t.id}')" title="重新分類">⇄</button>
+ <div class="tb"><div class="tx" onclick="openSheet('${t.id}')">${esc(t.text)}</div>${m?`<div class="meta ${late(t)?'late':''}">${m}${late(t)?'・已逾期':''}</div>`:''}</div>
+ <button class="ic" onclick="openSheet('${t.id}')" title="編輯／重新分類">✎</button>
  <button class="ic" onclick="del('${t.id}')" title="刪除">×</button></div>`;}
 function sortKey(a,b){return (a.date||'9')<(b.date||'9')?-1:1;}
-function render(){
+function renderTodo(){
  $('#today').textContent=`今天 ${fmt(dstr(new Date()))}`;
  const open=tasks.filter(t=>!t.done);
  let h='';
  const inbox=open.filter(t=>!t.q);
- if(inbox.length)h+=`<div class="sec" style="--c:#555"><h2>📥 待分類 <small>${inbox.length} 件，點 ⇄ 分類</small></h2>${inbox.map(row).join('')}</div>`;
+ if(inbox.length)h+=`<div class="sec" style="--c:#555"><h2>📥 待分類 <small>${inbox.length} 件，點 ✎ 分類</small></h2>${inbox.map(row).join('')}</div>`;
  for(const k of [1,2,3,4]){
   let l=open.filter(t=>t.q===k); if(k>1)l.sort(sortKey);
   h+=`<div class="sec" style="--c:${Q[k].c}"><h2>${['','🔥','🗓️','🤝','🗑️'][k]} ${Q[k].n} <small>${Q[k].a}</small></h2>${l.length?l.map(row).join(''):'<div class="empty">空的</div>'}</div>`;}
- const dn=tasks.filter(t=>t.done);
- if(dn.length)h+=`<div class="sec" style="--c:#2e9e5b"><h2>✅ 已完成 <small>${dn.length} 件・<a href="#" onclick="clearDone();return false" style="color:inherit">清除</a></small></h2>${dn.map(row).join('')}</div>`;
+ const dn=tasks.filter(t=>t.done&&!t.archived);
+ if(dn.length)h+=`<div class="sec" style="--c:#2e9e5b"><h2>✅ 已完成 <small>${dn.length} 件・<a href="#" onclick="clearDone();return false" style="color:inherit">收起</a>（匯總仍保留）</small></h2>${dn.map(row).join('')}</div>`;
  $('#list').innerHTML=h;}
-function tog(id){const t=tasks.find(x=>x.id===id);t.done=!t.done;save();render();}
+async function copyAll(){const t=JSON.stringify({app:'eisenhower',v:1,tasks});
+ try{await navigator.clipboard.writeText(t);}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}
+ alert('已複製全部 '+tasks.length+' 筆資料。到新的地方按「貼上還原」貼入即可。');}
+function openRestore(){
+ $('#sheet').innerHTML='<div class="what">貼上還原</div><div class="hint">貼上先前「複製全部資料」的內容。已存在的事項不會被覆蓋，只會補上缺少的。</div><textarea id="rs" style="width:100%;height:140px;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px"></textarea><div class="form"><button class="go" style="--c:#2e9e5b" onclick="doRestore()">還原</button></div><button class="later" onclick="closeSheet()">取消</button>';
+ $('#mask').classList.add('on');}
+function doRestore(){let d;
+ try{d=JSON.parse($('#rs').value.trim());}catch(e){alert('內容格式不對，請重新複製一次');return;}
+ const a=Array.isArray(d)?d:(d&&d.app==='eisenhower'&&Array.isArray(d.tasks)?d.tasks:null);
+ if(!a){alert('這不是四象限待辦的備份內容');return;}
+ const have=new Set(tasks.map(t=>t.id));let n=0;
+ a.forEach(t=>{if(t&&t.id&&typeof t.text==='string'&&!have.has(t.id)){t.q=[0,1,2,3,4].includes(t.q)?t.q:0;tasks.push(t);have.add(t.id);n++;}});
+ save();render();closeSheet();
+ alert('已還原 '+n+' 筆'+(a.length-n?'，另有 '+(a.length-n)+' 筆已存在而略過':''));}
+let view='todo',range='week';
+function setView(v){view=v;render();}
+function setRange(r){range=r;render();}
+function render(){
+ $('#tab-todo').classList.toggle('on',view==='todo');$('#tab-sum').classList.toggle('on',view==='sum');
+ $('#list').style.display=view==='todo'?'':'none';$('#sumv').style.display=view==='sum'?'':'none';
+ document.querySelector('.add').style.display=view==='todo'?'':'none';
+ view==='todo'?renderTodo():renderSum();}
+function bounds(){const n=new Date(),s=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+ if(range==='day')return[s,new Date(s.getTime()+864e5)];
+ if(range==='week'){const a=new Date(s);a.setDate(s.getDate()-(s.getDay()+6)%7);const e=new Date(a);e.setDate(a.getDate()+7);return[a,e];}
+ if(range==='month')return[new Date(n.getFullYear(),n.getMonth(),1),new Date(n.getFullYear(),n.getMonth()+1,1)];
+ return null;}
+function rangeText(){const b=bounds();if(!b)return'全部期間';const e=new Date(b[1].getTime()-1);const f=d=>`${d.getMonth()+1}/${d.getDate()}`;return range==='day'?f(b[0]):`${f(b[0])} – ${f(e)}`;}
+function doneList(){const b=bounds();return tasks.filter(t=>t.done&&(!b||(t.doneAt>=b[0].getTime()&&t.doneAt<b[1].getTime()))).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));}
+const QN=k=>k?Q[k].n:'未分類';
+function how(t){return t.q===1?'立刻做':t.q===2?'排定完成日':t.q===3?(t.mode==='delegate'?'委派'+(t.who?'：'+t.who:''):'另約時段'):t.q===4?'延後':'';}
+function dayKey(t){return t.doneAt?dstr(new Date(t.doneAt)):'';}
+function groups(L){const g={};L.forEach(t=>{(g[dayKey(t)]=g[dayKey(t)]||[]).push(t)});return Object.keys(g).sort().reverse().map(k=>[k,g[k]]);}
+function renderSum(){
+ $('#today').textContent='完成匯總';
+ const L=doneList();
+ let h=`<div class="tabs">${[['day','今天'],['week','本週'],['month','本月'],['all','全部']].map(([k,n])=>`<button class="${range===k?'on':''}" onclick="setRange('${k}')">${n}</button>`).join('')}</div>`;
+ const chips=[1,2,3,4,0].map(k=>[k,L.filter(t=>t.q===k).length]).filter(x=>x[1]).map(([k,n])=>`<span class="chip" style="--c:${k?Q[k].c:'#777'}">${QN(k)} ${n}</span>`).join('');
+ h+=`<div class="sec" style="--c:#2e9e5b"><h2>✅ 完成 ${L.length} 件 <small>${rangeText()}</small></h2>${chips?`<div class="chips">${chips}</div>`:'<div class="empty">這段期間還沒有完成的事項</div>'}`;
+ groups(L).forEach(([k,a])=>{h+=`<div class="day">${k?fmt(k):'未記錄完成日期'}・${a.length} 件</div>`+a.map(t=>`<div class="t" style="--c:${t.q?Q[t.q].c:'#bbb'}"><div class="tb"><div class="tx"><span class="tag">${QN(t.q)}</span>${esc(t.text)}</div><div class="meta">${[how(t)?esc(how(t))+(t.date?' '+fmt(t.date):''):'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('・')}</div></div></div>`).join('');});
+ h+='</div>';
+ if(L.length)h+=`<div class="exp"><button onclick="copySum()">📋 複製文字</button><button onclick="dlCsv()">⬇️ 下載 CSV</button></div>`;
+ $('#sumv').innerHTML=h;}
+function sumText(){const L=doneList();
+ let o=`四象限待辦｜完成匯總（${{day:'今天',week:'本週',month:'本月',all:'全部'}[range]} ${rangeText()}）\n共完成 ${L.length} 件：`+[1,2,3,4,0].map(k=>[k,L.filter(t=>t.q===k).length]).filter(x=>x[1]).map(([k,n])=>`${QN(k)} ${n}`).join('、')+'\n';
+ groups(L).forEach(([k,a])=>{o+=`\n${k?fmt(k):'未記錄完成日期'}\n`+a.map(t=>`- [${QN(t.q)}] ${t.text}${[how(t)?how(t)+(t.date?' '+fmt(t.date):''):'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).length?'（'+[how(t)?how(t)+(t.date?' '+fmt(t.date):''):'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('；')+'）':''}`).join('\n')+'\n';});
+ return o;}
+async function copySum(){const t=sumText();try{await navigator.clipboard.writeText(t);}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}alert('已複製，可貼到 LINE、備忘錄或信件');}
+function dlCsv(){const L=doneList(),q=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
+ const rows=[['填寫日期','完成日期','事項','象限','處理方式','日期/時段','委派對象'].map(q).join(',')].concat(L.map(t=>[cDay(t),dayKey(t),t.text,QN(t.q),how(t).split('：')[0],(t.date||'').replace('T',' '),t.who||''].map(q).join(',')));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='完成匯總_'+dstr(new Date())+'.csv';document.body.appendChild(a);a.click();a.remove();}
+function tog(id){const t=tasks.find(x=>x.id===id);t.done=!t.done;t.doneAt=t.done?Date.now():0;if(!t.done)t.archived=false;save();render();}
 function del(id){tasks=tasks.filter(x=>x.id!==id);save();render();}
-function clearDone(){tasks=tasks.filter(t=>!t.done);save();render();}
+function clearDone(){tasks.forEach(t=>{if(t.done)t.archived=true});save();render();}
 
 $('#f').onsubmit=e=>{e.preventDefault();const v=$('#in').value.trim();if(!v)return;
- const t={id:Date.now().toString(36),text:v,q:0,done:false};tasks.push(t);save();$('#in').value='';$('#in').blur();render();openSheet(t.id);};
+ const t={id:Date.now().toString(36),text:v,q:0,done:false,createdAt:Date.now()};tasks.push(t);save();$('#in').value='';$('#in').blur();render();openSheet(t.id);};
 
 let cur=null,sel=0,mode='';
-function openSheet(id){cur=tasks.find(t=>t.id===id);sel=0;mode='';drawSheet();$('#mask').classList.add('on');}
+let orig='';
+function openSheet(id){cur=tasks.find(t=>t.id===id);orig=cur.text;sel=cur.q||0;mode=cur.q===3?(cur.mode||'delegate'):cur.q===4?'postpone':'';drawSheet();$('#mask').classList.add('on');}
 function closeSheet(){$('#mask').classList.remove('on');}
 $('#mask').onclick=e=>{if(e.target.id==='mask')closeSheet();};
 function pick(k){sel=k;mode=k===3?'delegate':k===4?'cut':'';drawSheet();}
 function setMode(m){mode=m;drawSheet();}
 function drawSheet(){
+ const keep=cur.q===sel&&cur.date?cur.date:'';
  const opts=[1,2,3,4].map(k=>`<button class="opt ${sel===k?'sel':''}" style="--c:${Q[k].c}" onclick="pick(${k})"><b>${Q[k].n}</b><span>→ ${Q[k].a}</span></button>`).join('');
  let form='';
  if(sel===1)form=`<div class="form"><button class="go" style="--c:${Q[1].c}" onclick="commit()">就是現在，立刻做 🔥</button></div>`;
- if(sel===2)form=`<div class="form"><div><label>什麼時候完成？</label><input type="date" id="d" value="${dstr(addDays(7))}"></div><button class="go" style="--c:${Q[2].c}" onclick="commit()">排進去</button></div>`;
+ if(sel===2)form=`<div class="form"><div><label>什麼時候完成？</label><input type="date" id="d" value="${keep||dstr(addDays(7))}"></div><button class="go" style="--c:${Q[2].c}" onclick="commit()">排進去</button></div>`;
  if(sel===3)form=`<div class="form"><div class="seg"><button class="${mode==='delegate'?'on':''}" onclick="setMode('delegate')">👤 委派別人</button><button class="${mode==='schedule'?'on':''}" onclick="setMode('schedule')">🕒 另約時段</button></div>`+
-  (mode==='delegate'?`<div><label>交給誰？（可留空）</label><input type="text" id="w" placeholder="例如：同事名字"></div>`:
-   `<div><label>哪個時段處理？</label><input type="datetime-local" id="d" value="${dstr(addDays(1))}T10:00"></div>`)+
+  (mode==='delegate'?`<div><label>交給誰？（可留空）</label><input type="text" id="w" placeholder="例如：同事名字" value="${esc(cur.q===3?cur.who||'':'')}"></div>`:
+   `<div><label>哪個時段處理？</label><input type="datetime-local" id="d" value="${keep.includes('T')?keep:dstr(addDays(1))+'T10:00'}"></div>`)+
   `<button class="go" style="--c:${Q[3].c}" onclick="commit()">確定</button></div>`;
  if(sel===4)form=`<div class="form"><div class="seg"><button class="${mode==='cut'?'on':''}" onclick="setMode('cut')">🗑️ 砍掉</button><button class="${mode==='postpone'?'on':''}" onclick="setMode('postpone')">💤 延後</button></div>`+
-  (mode==='postpone'?`<div><label>延到哪天再看？</label><input type="date" id="d" value="${dstr(addDays(30))}"></div>`:'')+
+  (mode==='postpone'?`<div><label>延到哪天再看？</label><input type="date" id="d" value="${keep||dstr(addDays(30))}"></div>`:'')+
   `<button class="go" style="--c:${Q[4].c}" onclick="commit()">${mode==='cut'?'砍掉它':'確定延後'}</button></div>`;
- $('#sheet').innerHTML=`<div class="what">${esc(cur.text)}</div><div class="hint">這件事屬於哪一個？</div><div class="opts">${opts}</div>${form}<button class="later" onclick="closeSheet()">${cur.q?'取消':'先放著，晚點再分類'}</button>`;}
+ $('#sheet').innerHTML=`<input type="text" id="tt" class="what-in" value="${esc(cur.text)}" oninput="cur.text=this.value" onchange="editText(this)"><div class="hint">這件事屬於哪一個？（可直接修改上面的文字）</div><div class="opts">${opts}</div>${form}<button class="later" onclick="closeSheet()">${cur.q?'關閉':'先放著，晚點再分類'}</button>`;}
+function editText(el){if(!el.value.trim()){el.value=orig;cur.text=orig;}else{cur.text=el.value.trim();orig=cur.text;}save();render();}
 function commit(){
+ if(!cur.text.trim())cur.text=orig;
  const d=$('#d')?$('#d').value:'',w=$('#w')?$('#w').value.trim():'';
  if(sel===4&&mode==='cut'){del(cur.id);closeSheet();return;}
  if((sel===2||sel===4||(sel===3&&mode==='schedule'))&&!d){alert('請選日期');return;}
