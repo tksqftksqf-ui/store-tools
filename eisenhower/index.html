@@ -57,6 +57,7 @@ padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overf
 .tag{font-size:11px;color:var(--c);font-weight:600;margin-right:6px}
 .exp{display:flex;gap:8px;margin:4px 0 12px}.exp button{flex:1;padding:12px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600}
 .bk{margin-top:18px;padding-top:12px;border-top:1px dashed var(--line)}.bk-t{font-size:13px;font-weight:600;margin-bottom:6px}.bk-h{font-size:12px;color:var(--mute)}.bk .exp button{background:#f1ece3;color:var(--ink)}
+.qn{padding:7px 14px;font-size:12px;color:var(--mute);background:color-mix(in srgb,var(--c) 5%,#fff)}
 .later{width:100%;padding:10px;background:none;color:var(--mute);margin-top:6px}
 </style>
 </head>
@@ -74,8 +75,8 @@ padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overf
 
 <script>
 const Q={
- 1:{n:'重要又緊急',a:'立刻做',c:'var(--q1)'},
- 2:{n:'重要不緊急',a:'排定完成日期',c:'var(--q2)'},
+ 1:{n:'重要又緊急',a:'立刻做',c:'var(--q1)',note:'馬上做，靠規劃慢慢減少救火任務'},
+ 2:{n:'重要不緊急',a:'排定完成日期',c:'var(--q2)',note:'最關鍵的成長區，要主動留下充裕時間規劃'},
  3:{n:'不重要但緊急',a:'委派，或另約時段',c:'var(--q3)'},
  4:{n:'不重要不緊急',a:'砍掉或延後',c:'var(--q4)'}};
 let tasks=JSON.parse(localStorage.getItem('eisenhower_tasks_v1')||'[]');
@@ -112,7 +113,7 @@ function renderTodo(){
  if(inbox.length)h+=`<div class="sec" style="--c:#555"><h2>📥 待分類 <small>${inbox.length} 件，點 ✎ 分類</small></h2>${inbox.map(row).join('')}</div>`;
  for(const k of [1,2,3,4]){
   let l=open.filter(t=>t.q===k); if(k>1)l.sort(sortKey);
-  h+=`<div class="sec" style="--c:${Q[k].c}"><h2>${['','🔥','🗓️','🤝','🗑️'][k]} ${Q[k].n} <small>${Q[k].a}</small></h2>${l.length?l.map(row).join(''):'<div class="empty">空的</div>'}</div>`;}
+  h+=`<div class="sec" style="--c:${Q[k].c}"><h2>${['','🔥','🗓️','🤝','🗑️'][k]} ${Q[k].n} <small>${Q[k].a}</small></h2>${Q[k].note?`<div class="qn">${Q[k].note}</div>`:''}${l.length?l.map(row).join(''):'<div class="empty">空的</div>'}</div>`;}
  const dn=tasks.filter(t=>t.done&&!t.archived);
  if(dn.length)h+=`<div class="sec" style="--c:#2e9e5b"><h2>✅ 已完成 <small>${dn.length} 件・<a href="#" onclick="clearDone();return false" style="color:inherit">收起</a>（匯總仍保留）</small></h2>${dn.map(row).join('')}</div>`;
  $('#list').innerHTML=h;}
@@ -183,7 +184,7 @@ function pick(k){sel=k;mode=k===3?'delegate':k===4?'cut':'';drawSheet();}
 function setMode(m){mode=m;drawSheet();}
 function drawSheet(){
  const keep=cur.q===sel&&cur.date?cur.date:'';
- const opts=[1,2,3,4].map(k=>`<button class="opt ${sel===k?'sel':''}" style="--c:${Q[k].c}" onclick="pick(${k})"><b>${Q[k].n}</b><span>→ ${Q[k].a}</span></button>`).join('');
+ const opts=[1,2,3,4].map(k=>`<button class="opt ${sel===k?'sel':''}" style="--c:${Q[k].c}" onclick="pick(${k})"><b>${Q[k].n}</b><span>→ ${Q[k].a}${Q[k].note?'<br>'+Q[k].note:''}</span></button>`).join('');
  let form='';
  if(sel===1)form=`<div class="form"><button class="go" style="--c:${Q[1].c}" onclick="commit()">就是現在，立刻做 🔥</button></div>`;
  if(sel===2)form=`<div class="form"><div><label>什麼時候完成？</label><input type="date" id="d" value="${keep||dstr(addDays(7))}"></div><button class="go" style="--c:${Q[2].c}" onclick="commit()">排進去</button></div>`;
