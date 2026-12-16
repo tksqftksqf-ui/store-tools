@@ -68,7 +68,7 @@ padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overf
   <div class="tabs"><button id="tab-todo" onclick="setView('todo')">📝 待辦</button><button id="tab-sum" onclick="setView('sum')">📊 完成匯總</button></div>
   <div id="list"></div>
   <div id="sumv" style="display:none"></div>
-  <div class="bk"><div class="bk-t">💾 備份與同步</div><div class="exp"><button onclick="exportFile()">匯出備份檔</button><button onclick="$('#imp').click()">匯入備份檔</button></div><div class="exp"><button onclick="openBackup()">複製全部資料</button><button onclick="openRestore()">貼上還原</button></div><input type="file" id="imp" accept=".json,application/json" style="display:none" onchange="importFile(this)"><div class="bk-h">手機和電腦同步：在一邊「匯出備份檔」存到 iCloud 雲碟，另一邊「匯入備份檔」。兩邊都改過的事項會保留較新的那份，刪除也會一起同步。</div></div>
+  <div class="bk"><div class="bk-t">💾 備份與還原</div><div class="exp"><button onclick="openBackup()">複製全部資料</button><button onclick="openRestore()">貼上還原</button></div><div class="bk-h">換手機或加入主畫面前，先複製；到新的地方貼上即可。兩邊都有的事項會保留較新的修改。</div></div>
 </div>
 <div class="add"><form id="f"><input id="in" placeholder="想到什麼先丟進來…" autocomplete="off"><button class="btn">加入</button></form></div>
 <div class="mask" id="mask"><div class="sheet" id="sheet"></div></div>
@@ -162,18 +162,6 @@ function doRestore(){let d;
  try{d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));}catch(e){alert('內容格式不對，請重新複製一次');return;}
  const r=mergeData(d);if(!r){alert('這不是四象限待辦的備份內容');return;}
  closeSheet();alert(mergeMsg(r));}
-async function exportFile(){
- const body=JSON.stringify({app:'eisenhower',v:2,tasks,gone});
- const name='四象限待辦備份_'+dstr(new Date())+'.json';
- const f=new File([body],name,{type:'application/json'});
- if(navigator.canShare&&navigator.canShare({files:[f]})){
-  try{await navigator.share({files:[f]});return;}catch(e){if(e&&e.name==='AbortError')return;}}
- const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();a.remove();}
-function importFile(inp){const f=inp.files[0];if(!f)return;
- const rd=new FileReader();
- rd.onload=()=>{let d;try{d=JSON.parse(rd.result);}catch(e){inp.value='';alert('檔案內容格式不對');return;}
-  const r=mergeData(d);inp.value='';alert(r?mergeMsg(r):'這不是四象限待辦的備份檔');};
- rd.readAsText(f);}
 let view='todo',range='week';
 function setView(v){view=v;render();}
 function setRange(r){range=r;render();}
