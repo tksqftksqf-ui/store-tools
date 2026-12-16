@@ -79,6 +79,7 @@ const Q={
  2:{n:'重要不緊急',a:'排定完成日期',c:'var(--q2)',note:'最關鍵的成長區，要主動留下充裕時間規劃'},
  3:{n:'不重要但緊急',a:'委派，或另約時段',c:'var(--q3)'},
  4:{n:'不重要不緊急',a:'砍掉或延後',c:'var(--q4)'}};
+const RP={week:'每週',month:'每月',year:'每年'};
 let tasks=JSON.parse(localStorage.getItem('eisenhower_tasks_v1')||'[]');
 const save=()=>localStorage.setItem('eisenhower_tasks_v1',JSON.stringify(tasks));
 tasks.forEach(t=>{if(!t.createdAt){const n=parseInt(t.id,36);if(n>1.5e12&&n<4e12)t.createdAt=n;}});save();
@@ -98,7 +99,7 @@ function metaOf(t){
  if(t.q===4)return '💤 延後到 '+fmt(t.date);
  return '';}
 function row(t){
- const q=Q[t.q],c=q?q.c:'#bbb',m=[metaOf(t),t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('・');
+ const q=Q[t.q],c=q?q.c:'#bbb',m=[metaOf(t),t.repeat?'🔁 '+RP[t.repeat]:'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('・');
  return `<div class="t ${t.done?'done':''}" style="--c:${c}">
  <button class="ck" onclick="tog('${t.id}')">${t.done?'✓':''}</button>
  <div class="tb"><div class="tx" onclick="openSheet('${t.id}')">${esc(t.text)}</div>${m?`<div class="meta ${late(t)?'late':''}">${m}${late(t)?'・已逾期':''}</div>`:''}</div>
@@ -141,7 +142,7 @@ function doRestore(){let d;
  const a=Array.isArray(d)?d:(d&&d.app==='eisenhower'&&Array.isArray(d.tasks)?d.tasks:null);
  if(!a){alert('這不是四象限待辦的備份內容');return;}
  const have=new Set(tasks.map(t=>t.id));let n=0;
- a.forEach(t=>{if(t&&t.id&&typeof t.text==='string'&&!have.has(t.id)){t.q=[0,1,2,3,4].includes(t.q)?t.q:0;tasks.push(t);have.add(t.id);n++;}});
+ a.forEach(t=>{if(t&&t.id&&typeof t.text==='string'&&!have.has(t.id)){t.q=[0,1,2,3,4].includes(t.q)?t.q:0;t.repeat=RP[t.repeat]?t.repeat:'';tasks.push(t);have.add(t.id);n++;}});
  save();render();closeSheet();
  alert('已還原 '+n+' 筆'+(a.length-n?'，另有 '+(a.length-n)+' 筆已存在而略過':''));}
 let view='todo',range='week';
@@ -169,19 +170,30 @@ function renderSum(){
  let h=`<div class="tabs">${[['day','今天'],['week','本週'],['month','本月'],['all','全部']].map(([k,n])=>`<button class="${range===k?'on':''}" onclick="setRange('${k}')">${n}</button>`).join('')}</div>`;
  const chips=[1,2,3,4,0].map(k=>[k,L.filter(t=>t.q===k).length]).filter(x=>x[1]).map(([k,n])=>`<span class="chip" style="--c:${k?Q[k].c:'#777'}">${QN(k)} ${n}</span>`).join('');
  h+=`<div class="sec" style="--c:#2e9e5b"><h2>✅ 完成 ${L.length} 件 <small>${rangeText()}</small></h2>${chips?`<div class="chips">${chips}</div>`:'<div class="empty">這段期間還沒有完成的事項</div>'}`;
- groups(L).forEach(([k,a])=>{h+=`<div class="day">${k?fmt(k):'未記錄完成日期'}・${a.length} 件</div>`+a.map(t=>`<div class="t" style="--c:${t.q?Q[t.q].c:'#bbb'}"><div class="tb"><div class="tx"><span class="tag">${QN(t.q)}</span>${esc(t.text)}</div><div class="meta">${[how(t)?esc(how(t))+(t.date?' '+fmt(t.date):''):'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('・')}</div></div></div>`).join('');});
+ groups(L).forEach(([k,a])=>{h+=`<div class="day">${k?fmt(k):'未記錄完成日期'}・${a.length} 件</div>`+a.map(t=>`<div class="t" style="--c:${t.q?Q[t.q].c:'#bbb'}"><div class="tb"><div class="tx"><span class="tag">${QN(t.q)}</span>${esc(t.text)}</div><div class="meta">${[how(t)?esc(how(t))+(t.date?' '+fmt(t.date):''):'',t.repeat?'🔁 '+RP[t.repeat]:'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('・')}</div></div></div>`).join('');});
  h+='</div>';
  if(L.length)h+=`<div class="exp"><button onclick="copySum()">📋 複製文字</button><button onclick="dlCsv()">⬇️ 下載 CSV</button></div>`;
  $('#sumv').innerHTML=h;}
 function sumText(){const L=doneList();
  let o=`四象限待辦｜完成匯總（${{day:'今天',week:'本週',month:'本月',all:'全部'}[range]} ${rangeText()}）\n共完成 ${L.length} 件：`+[1,2,3,4,0].map(k=>[k,L.filter(t=>t.q===k).length]).filter(x=>x[1]).map(([k,n])=>`${QN(k)} ${n}`).join('、')+'\n';
- groups(L).forEach(([k,a])=>{o+=`\n${k?fmt(k):'未記錄完成日期'}\n`+a.map(t=>`- [${QN(t.q)}] ${t.text}${[how(t)?how(t)+(t.date?' '+fmt(t.date):''):'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).length?'（'+[how(t)?how(t)+(t.date?' '+fmt(t.date):''):'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('；')+'）':''}`).join('\n')+'\n';});
+ groups(L).forEach(([k,a])=>{o+=`\n${k?fmt(k):'未記錄完成日期'}\n`+a.map(t=>`- [${QN(t.q)}] ${t.text}${[how(t)?how(t)+(t.date?' '+fmt(t.date):''):'',t.repeat?RP[t.repeat]+'重複':'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).length?'（'+[how(t)?how(t)+(t.date?' '+fmt(t.date):''):'',t.repeat?RP[t.repeat]+'重複':'',t.createdAt?'填寫 '+fmt(cDay(t)):''].filter(Boolean).join('；')+'）':''}`).join('\n')+'\n';});
  return o;}
 async function copySum(){const t=sumText();try{await navigator.clipboard.writeText(t);}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}alert('已複製，可貼到 LINE、備忘錄或信件');}
 function dlCsv(){const L=doneList(),q=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
- const rows=[['填寫日期','完成日期','事項','象限','處理方式','日期/時段','委派對象'].map(q).join(',')].concat(L.map(t=>[cDay(t),dayKey(t),t.text,QN(t.q),how(t).split('：')[0],(t.date||'').replace('T',' '),t.who||''].map(q).join(',')));
+ const rows=[['填寫日期','完成日期','事項','象限','處理方式','日期/時段','委派對象','重複'].map(q).join(',')].concat(L.map(t=>[cDay(t),dayKey(t),t.text,QN(t.q),how(t).split('：')[0],(t.date||'').replace('T',' '),t.who||'',RP[t.repeat]||''].map(q).join(',')));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='完成匯總_'+dstr(new Date())+'.csv';document.body.appendChild(a);a.click();a.remove();}
-function tog(id){const t=tasks.find(x=>x.id===id);t.done=!t.done;t.doneAt=t.done?Date.now():0;if(!t.done)t.archived=false;save();render();}
+function addRep(v,r,n){const hasT=v.includes('T'),q=v.slice(0,10).split('-').map(Number);const y=q[0],m=q[1]-1,d=q[2];let dt;
+ if(r==='week')dt=new Date(y,m,d+7*n);
+ else{const mm=r==='month'?m+n:m+12*n;const last=new Date(y,mm+1,0).getDate();dt=new Date(y,mm,Math.min(d,last));}
+ return dstr(dt)+(hasT?v.slice(10):'');}
+function nextDate(v,r){const today=dstr(new Date());let n=1,x=addRep(v,r,n);while(x.slice(0,10)<=today&&n<1000){n++;x=addRep(v,r,n);}return x;}
+function repSel(){if(sel===1||sel===0)return'';if(sel===3&&mode!=='schedule')return'';if(sel===4&&mode!=='postpone')return'';
+ const rv=cur.q===sel?(cur.repeat||''):'';
+ return '<div><label>重複（完成後自動排下一次）</label><select id="rp" style="width:100%;font-size:16px;padding:11px;border:1px solid var(--line);border-radius:10px;background:#fff"><option value="">不重複</option>'+Object.keys(RP).map(k=>'<option value="'+k+'"'+(rv===k?' selected':'')+'>'+RP[k]+'</option>').join('')+'</select></div>';}
+function tog(id){const t=tasks.find(x=>x.id===id);t.done=!t.done;t.doneAt=t.done?Date.now():0;
+ if(t.done){if(t.repeat&&t.date&&!t.nextId){const n={id:Date.now().toString(36)+'r',text:t.text,q:t.q,mode:t.mode,who:t.who,date:nextDate(t.date,t.repeat),repeat:t.repeat,done:false,createdAt:Date.now()};tasks.push(n);t.nextId=n.id;}}
+ else{t.archived=false;if(t.nextId){const n=tasks.find(x=>x.id===t.nextId);if(!n||!n.done){if(n)tasks=tasks.filter(x=>x!==n);t.nextId='';}}}
+ save();render();}
 function del(id){tasks=tasks.filter(x=>x.id!==id);save();render();}
 function clearDone(){tasks.forEach(t=>{if(t.done)t.archived=true});save();render();}
 
@@ -200,14 +212,14 @@ function drawSheet(){
  const opts=[1,2,3,4].map(k=>`<button class="opt ${sel===k?'sel':''}" style="--c:${Q[k].c}" onclick="pick(${k})"><b>${Q[k].n}</b><span>→ ${Q[k].a}${Q[k].note?'<br>'+Q[k].note:''}</span></button>`).join('');
  let form='';
  if(sel===1)form=`<div class="form"><button class="go" style="--c:${Q[1].c}" onclick="commit()">就是現在，立刻做 🔥</button></div>`;
- if(sel===2)form=`<div class="form"><div><label>什麼時候完成？</label><input type="date" id="d" value="${keep||dstr(addDays(7))}"></div><button class="go" style="--c:${Q[2].c}" onclick="commit()">排進去</button></div>`;
+ if(sel===2)form=`<div class="form"><div><label>什麼時候完成？</label><input type="date" id="d" value="${keep||dstr(addDays(7))}"></div>${repSel()}<button class="go" style="--c:${Q[2].c}" onclick="commit()">排進去</button></div>`;
  if(sel===3)form=`<div class="form"><div class="seg"><button class="${mode==='delegate'?'on':''}" onclick="setMode('delegate')">👤 委派別人</button><button class="${mode==='schedule'?'on':''}" onclick="setMode('schedule')">🕒 另約時段</button></div>`+
   (mode==='delegate'?`<div><label>交給誰？（可留空）</label><input type="text" id="w" placeholder="例如：同事名字" value="${esc(cur.q===3?cur.who||'':'')}"></div>`:
    `<div><label>哪個時段處理？</label><input type="datetime-local" id="d" value="${keep.includes('T')?keep:dstr(addDays(1))+'T10:00'}"></div>`)+
-  `<button class="go" style="--c:${Q[3].c}" onclick="commit()">確定</button></div>`;
+  `${repSel()}<button class="go" style="--c:${Q[3].c}" onclick="commit()">確定</button></div>`;
  if(sel===4)form=`<div class="form"><div class="seg"><button class="${mode==='cut'?'on':''}" onclick="setMode('cut')">🗑️ 砍掉</button><button class="${mode==='postpone'?'on':''}" onclick="setMode('postpone')">💤 延後</button></div>`+
   (mode==='postpone'?`<div><label>延到哪天再看？</label><input type="date" id="d" value="${keep||dstr(addDays(30))}"></div>`:'')+
-  `<button class="go" style="--c:${Q[4].c}" onclick="commit()">${mode==='cut'?'砍掉它':'確定延後'}</button></div>`;
+  `${repSel()}<button class="go" style="--c:${Q[4].c}" onclick="commit()">${mode==='cut'?'砍掉它':'確定延後'}</button></div>`;
  $('#sheet').innerHTML=`<input type="text" id="tt" class="what-in" value="${esc(cur.text)}" oninput="cur.text=this.value" onchange="editText(this)"><div class="hint">這件事屬於哪一個？（可直接修改上面的文字）</div><div class="opts">${opts}</div>${form}<button class="later" onclick="closeSheet()">${cur.q?'關閉':'先放著，晚點再分類'}</button>`;}
 function editText(el){if(!el.value.trim()){el.value=orig;cur.text=orig;}else{cur.text=el.value.trim();orig=cur.text;}save();render();}
 function commit(){
@@ -215,7 +227,7 @@ function commit(){
  const d=$('#d')?$('#d').value:'',w=$('#w')?$('#w').value.trim():'';
  if(sel===4&&mode==='cut'){del(cur.id);closeSheet();return;}
  if((sel===2||sel===4||(sel===3&&mode==='schedule'))&&!d){alert('請選日期');return;}
- Object.assign(cur,{q:sel,date:sel===1||(sel===3&&mode==='delegate')?'':d,mode:sel===3?mode:'',who:sel===3&&mode==='delegate'?w:''});
+ Object.assign(cur,{q:sel,date:sel===1||(sel===3&&mode==='delegate')?'':d,mode:sel===3?mode:'',who:sel===3&&mode==='delegate'?w:'',repeat:$('#rp')?$('#rp').value:''});
  save();render();closeSheet();}
 render();
 </script>
