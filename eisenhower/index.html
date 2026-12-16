@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="四象限">
+<meta name="theme-color" content="#faf7f2">
+<link rel="manifest" href="manifest.webmanifest">
+<title>四象限待辦</title>
+<style>
+:root{--bg:#faf7f2;--card:#fff;--ink:#2b2a28;--mute:#8a857d;--line:#ece6dc;
+--q1:#e5484d;--q2:#2f7de1;--q3:#e8a317;--q4:#9a948a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"PingFang TC",sans-serif;
+padding:env(safe-area-inset-top) 0 calc(90px + env(safe-area-inset-bottom))}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+h1{font-size:22px;margin:18px 0 2px}.sub{color:var(--mute);font-size:13px;margin-bottom:14px}
+.add{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);
+padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:5}
+.add form{max-width:560px;margin:auto;display:flex;gap:8px}
+.add input{flex:1;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff}
+button{font:inherit;border:0;cursor:pointer}
+.btn{background:var(--ink);color:#fff;padding:0 18px;border-radius:12px;font-weight:600}
+.sec{background:var(--card);border-radius:16px;margin-bottom:12px;overflow:hidden;border:1px solid var(--line)}
+.sec h2{margin:0;padding:11px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;
+border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 8%,#fff)}
+.sec h2 small{font-weight:400;color:var(--mute);font-size:12px}
+.empty{padding:12px 14px;color:var(--mute);font-size:13px}
+.t{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;border-top:1px solid var(--line)}
+.sec h2+.t{border-top:0}
+.ck{width:24px;height:24px;border-radius:50%;border:2px solid var(--c,#bbb);background:#fff;flex:none;margin-top:1px;color:#fff;font-size:14px;line-height:1}
+.done .ck{background:var(--c,#bbb)}
+.tb{flex:1;min-width:0}.tx{word-break:break-word}.done .tx{text-decoration:line-through;color:var(--mute)}
+.meta{font-size:12px;color:var(--mute);margin-top:2px}.meta.late{color:var(--q1);font-weight:600}
+.ic{background:none;color:var(--mute);font-size:18px;padding:2px 6px}
+.mask{position:fixed;inset:0;background:#0006;z-index:10;display:none}
+.mask.on{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;
+padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto;max-width:560px;margin:auto}
+.sheet .what{font-size:18px;font-weight:700;margin-bottom:4px;word-break:break-word}
+.sheet .hint{color:var(--mute);font-size:13px;margin-bottom:12px}
+.opts{display:grid;gap:8px}
+.opt{text-align:left;padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:#fff}
+.opt b{color:var(--c)}.opt span{display:block;font-size:12px;color:var(--mute)}
+.opt.sel{border-color:var(--c);background:color-mix(in srgb,var(--c) 8%,#fff)}
+.form{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);display:grid;gap:10px}
+.form label{font-size:13px;color:var(--mute);display:block;margin-bottom:3px}
+.form input[type=text],.form input[type=date],.form input[type=datetime-local]{width:100%;font-size:16px;padding:11px;border:1px solid var(--line);border-radius:10px}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:10px;border-radius:10px;background:#f1ece3}
+.seg button.on{background:var(--ink);color:#fff}
+.go{width:100%;padding:13px;border-radius:12px;background:var(--c);color:#fff;font-weight:700;margin-top:4px}
+.later{width:100%;padding:10px;background:none;color:var(--mute);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a href="../" style="font-size:13px;color:var(--mute);text-decoration:none">← 服務工具箱</a><h1 style="margin-top:6px">四象限待辦</h1>
+  <div class="sub" id="today"></div>
+  <div id="list"></div>
+</div>
+<div class="add"><form id="f"><input id="in" placeholder="想到什麼先丟進來…" autocomplete="off"><button class="btn">加入</button></form></div>
+<div class="mask" id="mask"><div class="sheet" id="sheet"></div></div>
+
+<script>
+const Q={
+ 1:{n:'重要又緊急',a:'立刻做',c:'var(--q1)'},
+ 2:{n:'重要不緊急',a:'排定完成日期',c:'var(--q2)'},
+ 3:{n:'不重要但緊急',a:'委派，或另約時段',c:'var(--q3)'},
+ 4:{n:'不重要不緊急',a:'砍掉或延後',c:'var(--q4)'}};
+let tasks=JSON.parse(localStorage.getItem('eisenhower_tasks_v1')||'[]');
+const save=()=>localStorage.setItem('eisenhower_tasks_v1',JSON.stringify(tasks));
+const $=s=>document.querySelector(s);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return d};
+const wd='日一二三四五六';
+function fmt(v){ if(!v)return''; const hasT=v.includes('T'); const d=new Date(hasT?v:v+'T00:00');
+ return `${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）`+(hasT?` ${pad(d.getHours())}:${pad(d.getMinutes())}`:'');}
+function late(t){ if(t.done||!t.date)return false; return t.date.includes('T')?new Date(t.date)<new Date():t.date<dstr(new Date());}
+function metaOf(t){
+ if(t.q===2)return '📅 完成日 '+fmt(t.date);
+ if(t.q===3)return t.mode==='delegate'?'👤 委派'+(t.who?'給 '+esc(t.who):''):'🕒 另約 '+fmt(t.date);
+ if(t.q===4)return '💤 延後到 '+fmt(t.date);
+ return '';}
+function row(t){
+ const q=Q[t.q],c=q?q.c:'#bbb',m=metaOf(t);
+ return `<div class="t ${t.done?'done':''}" style="--c:${c}">
+ <button class="ck" onclick="tog('${t.id}')">${t.done?'✓':''}</button>
+ <div class="tb"><div class="tx">${esc(t.text)}</div>${m?`<div class="meta ${late(t)?'late':''}">${m}${late(t)?'・已逾期':''}</div>`:''}</div>
+ <button class="ic" onclick="openSheet('${t.id}')" title="重新分類">⇄</button>
+ <button class="ic" onclick="del('${t.id}')" title="刪除">×</button></div>`;}
+function sortKey(a,b){return (a.date||'9')<(b.date||'9')?-1:1;}
+function render(){
+ $('#today').textContent=`今天 ${fmt(dstr(new Date()))}`;
+ const open=tasks.filter(t=>!t.done);
+ let h='';
+ const inbox=open.filter(t=>!t.q);
+ if(inbox.length)h+=`<div class="sec" style="--c:#555"><h2>📥 待分類 <small>${inbox.length} 件，點 ⇄ 分類</small></h2>${inbox.map(row).join('')}</div>`;
+ for(const k of [1,2,3,4]){
+  let l=open.filter(t=>t.q===k); if(k>1)l.sort(sortKey);
+  h+=`<div class="sec" style="--c:${Q[k].c}"><h2>${['','🔥','🗓️','🤝','🗑️'][k]} ${Q[k].n} <small>${Q[k].a}</small></h2>${l.length?l.map(row).join(''):'<div class="empty">空的</div>'}</div>`;}
+ const dn=tasks.filter(t=>t.done);
+ if(dn.length)h+=`<div class="sec" style="--c:#2e9e5b"><h2>✅ 已完成 <small>${dn.length} 件・<a href="#" onclick="clearDone();return false" style="color:inherit">清除</a></small></h2>${dn.map(row).join('')}</div>`;
+ $('#list').innerHTML=h;}
+function tog(id){const t=tasks.find(x=>x.id===id);t.done=!t.done;save();render();}
+function del(id){tasks=tasks.filter(x=>x.id!==id);save();render();}
+function clearDone(){tasks=tasks.filter(t=>!t.done);save();render();}
+
+$('#f').onsubmit=e=>{e.preventDefault();const v=$('#in').value.trim();if(!v)return;
+ const t={id:Date.now().toString(36),text:v,q:0,done:false};tasks.push(t);save();$('#in').value='';$('#in').blur();render();openSheet(t.id);};
+
+let cur=null,sel=0,mode='';
+function openSheet(id){cur=tasks.find(t=>t.id===id);sel=0;mode='';drawSheet();$('#mask').classList.add('on');}
+function closeSheet(){$('#mask').classList.remove('on');}
+$('#mask').onclick=e=>{if(e.target.id==='mask')closeSheet();};
+function pick(k){sel=k;mode=k===3?'delegate':k===4?'cut':'';drawSheet();}
+function setMode(m){mode=m;drawSheet();}
+function drawSheet(){
+ const opts=[1,2,3,4].map(k=>`<button class="opt ${sel===k?'sel':''}" style="--c:${Q[k].c}" onclick="pick(${k})"><b>${Q[k].n}</b><span>→ ${Q[k].a}</span></button>`).join('');
+ let form='';
+ if(sel===1)form=`<div class="form"><button class="go" style="--c:${Q[1].c}" onclick="commit()">就是現在，立刻做 🔥</button></div>`;
+ if(sel===2)form=`<div class="form"><div><label>什麼時候完成？</label><input type="date" id="d" value="${dstr(addDays(7))}"></div><button class="go" style="--c:${Q[2].c}" onclick="commit()">排進去</button></div>`;
+ if(sel===3)form=`<div class="form"><div class="seg"><button class="${mode==='delegate'?'on':''}" onclick="setMode('delegate')">👤 委派別人</button><button class="${mode==='schedule'?'on':''}" onclick="setMode('schedule')">🕒 另約時段</button></div>`+
+  (mode==='delegate'?`<div><label>交給誰？（可留空）</label><input type="text" id="w" placeholder="例如：同事名字"></div>`:
+   `<div><label>哪個時段處理？</label><input type="datetime-local" id="d" value="${dstr(addDays(1))}T10:00"></div>`)+
+  `<button class="go" style="--c:${Q[3].c}" onclick="commit()">確定</button></div>`;
+ if(sel===4)form=`<div class="form"><div class="seg"><button class="${mode==='cut'?'on':''}" onclick="setMode('cut')">🗑️ 砍掉</button><button class="${mode==='postpone'?'on':''}" onclick="setMode('postpone')">💤 延後</button></div>`+
+  (mode==='postpone'?`<div><label>延到哪天再看？</label><input type="date" id="d" value="${dstr(addDays(30))}"></div>`:'')+
+  `<button class="go" style="--c:${Q[4].c}" onclick="commit()">${mode==='cut'?'砍掉它':'確定延後'}</button></div>`;
+ $('#sheet').innerHTML=`<div class="what">${esc(cur.text)}</div><div class="hint">這件事屬於哪一個？</div><div class="opts">${opts}</div>${form}<button class="later" onclick="closeSheet()">${cur.q?'取消':'先放著，晚點再分類'}</button>`;}
+function commit(){
+ const d=$('#d')?$('#d').value:'',w=$('#w')?$('#w').value.trim():'';
+ if(sel===4&&mode==='cut'){del(cur.id);closeSheet();return;}
+ if((sel===2||sel===4||(sel===3&&mode==='schedule'))&&!d){alert('請選日期');return;}
+ Object.assign(cur,{q:sel,date:sel===1||(sel===3&&mode==='delegate')?'':d,mode:sel===3?mode:'',who:sel===3&&mode==='delegate'?w:''});
+ save();render();closeSheet();}
+render();
+</script>
+</body>
+</html>
